@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MLBB Tournament Kohima</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+
+<style>
+body{background:#020617;color:white;margin:0;font-family:sans-serif}
+.admin-btn{background:#1e3a8a;border:2px solid #2563eb;padding:6px 12px;border-radius:6px;font-weight:bold}
+.register-btn{background:#10b981;padding:10px;border-radius:8px;font-weight:bold}
+.edit-btn{background:#2563eb;padding:4px 8px;border-radius:6px;font-weight:bold;font-size:12px}
+.delete-btn{background:#dc2626;padding:4px 8px;border-radius:6px;font-weight:bold;font-size:12px}
+.close-btn{background:red;padding:2px 7px;border-radius:50%;float:right;font-weight:bold;cursor:pointer}
+.header-box{background:#1f2937;border:2px solid white;border-radius:14px;margin:1rem;padding:1rem;text-align:center}
+.nav-row{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+.nav-btn{padding:4px 10px;border-radius:6px;font-weight:bold;cursor:pointer;font-size:14px}
+.nav-btn.active{background:#374151}
+.tournament-card{background:linear-gradient(135deg,#1f2937,#111827);border:2px solid white;border-radius:16px;padding:20px}
+.stat-box{background:#1e3a8a;border:2px solid #2563eb;border-radius:10px;padding:10px;text-align:center;font-weight:bold}
+.participant-header{display:flex;font-weight:bold;border-bottom:1px solid white;margin-bottom:6px;font-size:14px}
+.participant-row{display:flex;gap:6px;background:#1e3a8a;border:2px solid #2563eb;padding:6px;border-radius:6px;margin-bottom:4px;font-size:14px}
+input,textarea{background:#1f2937;border:1px solid white;border-radius:6px;padding:6px;width:100%;color:white;font-size:14px;resize:none}
+textarea.auto-expand{overflow:hidden;min-height:200px}
+.social-container{display:flex;align-items:center;gap:15px;margin-top:10px;flex-wrap:wrap}
+.social-logo{width:32px;height:32px;cursor:pointer;transition:transform 0.2s}
+.social-logo:hover{transform:scale(1.2);}
+.social-input{background:#1f2937;border:1px solid white;color:white;padding:4px;border-radius:6px;width:100%;margin-bottom:6px;font-size:14px}
+.page-content p{margin-bottom:12px;line-height:1.6}
+</style>
+</head>
+
+<body>
+
+<div class="flex justify-center gap-2 mt-3">
+  <button id="adminBtn" class="admin-btn">Admin</button>
+  <button id="logoutBtn" class="admin-btn hidden">Logout</button>
+</div>
+
+<div class="header-box">
+  <h1 class="text-2xl font-bold mb-2">🎮 MLBB TOURNAMENT KOHIMA</h1>
+  <div class="nav-row">
+    <div id="homeTab" class="nav-btn active">HOME</div>
+    <div id="winnersTab" class="nav-btn">WINNERS</div>
+    <div id="aboutTab" class="nav-btn">ABOUT</div>
+    <div id="joinTab" class="nav-btn">JOIN US</div>
+  </div>
+</div>
+
+<div id="homePage" class="p-4">
+  <div id="adminAddBox" class="hidden mb-4">
+    <input id="newName" placeholder="Tournament Name" class="mb-2">
+    <input id="newFee" placeholder="Entry Fee" class="mb-2">
+    <input id="newPrize" placeholder="Prize Pool" class="mb-2">
+    <input id="newSlots" placeholder="Total Slots" class="mb-2">
+    <input id="newDate" placeholder="Date / Time" class="mb-2">
+    <button class="register-btn w-full" onclick="addTournament()">➕ Add Tournament</button>
+  </div>
+  <div id="tournamentList" class="space-y-6"></div>
+</div>
+
+<div id="winnersPage" class="p-4 hidden page-content"></div>
+<div id="aboutPage" class="p-4 hidden page-content"></div>
+<div id="joinPage" class="p-4 hidden"></div>
+
+<div id="regBox" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center">
+  <div class="bg-gray-900 p-6 rounded w-80">
+    <span class="close-btn" onclick="regBox.classList.add('hidden')">X</span>
+    <input id="rSquad" placeholder="Squad Name" class="mb-2">
+    <input id="rUser" placeholder="Username" class="mb-2">
+    <input id="rGame" placeholder="Game ID" class="mb-2">
+    <input id="rPhone" placeholder="Phone" class="mb-2">
+    <button id="regSubmit" class="register-btn w-full">Register</button>
+  </div>
+</div>
+
+<div id="loginBox" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center">
+  <div class="bg-gray-900 p-6 rounded w-80">
+    <span class="close-btn" onclick="loginBox.classList.add('hidden')">X</span>
+    <input id="adminEmail" placeholder="Email" class="mb-2">
+    <input id="adminPass" type="password" placeholder="Password" class="mb-2">
+    <button id="loginBtn" class="admin-btn w-full">Login</button>
+  </div>
+</div>
+
+<script>
+firebase.initializeApp({
+  apiKey:"AIzaSyCzt9nemz4S-LsFdp0FzMCRG2A3GhTU0kU",
+  projectId:"mlbb-tournament-kohima200619"
+});
+
+const auth=firebase.auth();
+const db=firebase.firestore();
+const ADMIN_UID="VO3lzgWCVOXCrhkz1O28dbBQEBl2";
+let isAdmin=false, activeTournament=null;
+
+/* NAV */
+const pages={homePage,winnersPage,aboutPage,joinPage};
+document.querySelectorAll(".nav-btn").forEach(b=>{
+  b.onclick=()=>{
+    Object.values(pages).forEach(p=>p.classList.add("hidden"));
+    document.querySelectorAll(".nav-btn").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active");
+    pages[b.id.replace("Tab","Page")].classList.remove("hidden");
+  };
+});
+
+/* AUTH */
+adminBtn.onclick=()=>loginBox.classList.remove("hidden");
+loginBtn.onclick=()=>auth.signInWithEmailAndPassword(adminEmail.value,adminPass.value)
+.then(()=>loginBox.classList.add("hidden"))
+.catch(e=>alert(e.message));
+
+logoutBtn.onclick=()=>auth.signOut().then(()=>location.reload());
+
+auth.onAuthStateChanged(u=>{
+  isAdmin=!!u && u.uid===ADMIN_UID;
+  logoutBtn.classList.toggle("hidden",!isAdmin);
+  adminAddBox.classList.toggle("hidden",!isAdmin);
+  loadPages();
+  loadTournaments();
+});
+
+/* AUTO EXPAND TEXTAREA */
+function autoExpandTextarea(el){
+  el.style.height='auto';
+  el.style.height=el.scrollHeight+'px';
+}
+
+/* PAGES */
+function loadPages(){
+  db.collection("pages").doc("content").onSnapshot(d=>{
+    const x=d.data()||{};
+    winnersPage.innerHTML=isAdmin
+      ? `<textarea id="wEdit" class="auto-expand mb-2" oninput="autoExpandTextarea(this)">${x.winners||""}</textarea><button class="register-btn" onclick="savePage('winners')">Save</button>`
+      : `<div class="page-content">${(x.winners||"").replace(/\n/g,"<br>")}</div>`;
+    aboutPage.innerHTML=isAdmin
+      ? `<textarea id="aEdit" class="auto-expand mb-2" oninput="autoExpandTextarea(this)">${x.about||""}</textarea><button class="register-btn" onclick="savePage('about')">Save</button>`
+      : `<div class="page-content">${(x.about||"").replace(/\n/g,"<br>")}</div>`;
+    if(isAdmin){
+      joinPage.innerHTML=`
+        <div>
+          <label>Facebook Link:</label><input id="fbLink" class="social-input" value="${x.fb||''}">
+          <label>Instagram Link:</label><input id="instaLink" class="social-input" value="${x.insta||''}">
+          <label>WhatsApp Link:</label><input id="waLink" class="social-input" value="${x.wa||''}">
+          <label>YouTube Link:</label><input id="ytLink" class="social-input" value="${x.yt||''}">
+          <button class="register-btn" onclick="savePage('join')">Save</button>
+        </div>
+      `;
+    } else {
+      joinPage.innerHTML=`
+        <div class="social-container">
+          <a href="${x.fb||'#'}" target="_blank"><img src="https://upload.wikimedia.org/wikipedia/commons/5/51/Facebook_f_logo_%282019%29.svg" class="social-logo"></a>
+          <a href="${x.insta||'#'}" target="_blank"><img src="https://upload.wikimedia.org/wikipedia/commons/a/a5/Instagram_icon.png" class="social-logo"></a>
+          <a href="${x.wa||'#'}" target="_blank"><img src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg" class="social-logo"></a>
+          <a href="${x.yt||'#'}" target="_blank"><img src="https://upload.wikimedia.org/wikipedia/commons/4/42/YouTube_icon_%282013-2017%29.png" class="social-logo"></a>
+        </div>
+      `;
+    }
+
+    if(isAdmin){
+      const wta=document.getElementById('wEdit'); if(wta)autoExpandTextarea(wta);
+      const ata=document.getElementById('aEdit'); if(ata)autoExpandTextarea(ata);
+    }
+  });
+}
+
+function savePage(p){
+  const d={};
+  if(p==="winners")d.winners=wEdit.value;
+  if(p==="about")d.about=aEdit.value;
+  if(p==="join"){
+    d.fb=fbLink.value;
+    d.insta=instaLink.value;
+    d.wa=waLink.value;
+    d.yt=ytLink.value;
+  }
+  db.collection("pages").doc("content").set(d,{merge:true});
+}
+
+/* TOURNAMENTS */
+function loadTournaments(){
+  db.collection("tournaments").onSnapshot(s=>{
+    tournamentList.innerHTML="";
+    s.forEach(d=>renderTournament(d));
+  });
+}
+
+function addTournament(){
+  db.collection("tournaments").add({
+    name:newName.value,
+    fee:+newFee.value,
+    prize:+newPrize.value,
+    totalSlots:+newSlots.value,
+    slotsLeft:+newSlots.value,
+    date:newDate.value
+  });
+}
+
+/* RENDER */
+function renderTournament(doc){
+  const t=doc.data();
+  const d=document.createElement("div");
+  d.className="tournament-card";
+  d.innerHTML=`
+<h2 class="text-xl font-bold mb-2">${isAdmin?`<input id="n${doc.id}" value="${t.name}">`:t.name}</h2>
+<div class="grid grid-cols-2 gap-2 mb-2">
+  <div class="stat-box">💸 ENTRY FEE<br>${isAdmin?`<input id="f${doc.id}" value="${t.fee}">`:`₹${t.fee}`}</div>
+  <div class="stat-box">🤑 PRICE POOL<br>${isAdmin?`<input id="p${doc.id}" value="${t.prize}">`:`₹${t.prize}`}</div>
+  <div class="stat-box" id="slots-${doc.id}">🎐 SLOT LEFT<br>${t.slotsLeft}/${t.totalSlots}</div>
+  <div class="stat-box">⏱️ DATE/TIME<br>${isAdmin?`<input id="d${doc.id}" value="${t.date}">`:t.date}</div>
+</div>
+${isAdmin?`<button class="edit-btn" onclick="saveT('${doc.id}',${t.totalSlots})">Save</button>
+<button class="delete-btn ml-2" onclick="delT('${doc.id}')">Delete</button>`:""}
+<button class="register-btn w-full mt-2" onclick="openRegister('${doc.id}')">Register</button>
+<div id="p-${doc.id}" class="mt-4"></div>`;
+  tournamentList.appendChild(d);
+  loadParticipants(doc.id);
+}
+
+/* SAVE TOURNAMENT */
+function saveT(id,total){
+  db.collection("tournaments").doc(id).update({
+    name:document.getElementById("n"+id).value,
+    fee:+document.getElementById("f"+id).value,
+    prize:+document.getElementById("p"+id).value,
+    date:document.getElementById("d"+id).value,
+    totalSlots:total
+  });
+}
+function delT(id){if(confirm("Delete tournament?"))db.collection("tournaments").doc(id).delete();}
+
+/* PARTICIPANTS */
+function loadParticipants(tid){
+  db.collection("tournaments").doc(tid).collection("participants").onSnapshot(s=>{
+    const b=document.getElementById("p-"+tid);
+    b.innerHTML=`<div class="participant-header">
+    <div style="width:40px">#</div><div style="flex:1">SQUAD</div>
+    <div style="flex:1">USERNAME</div>${isAdmin?'<div>DETAILS</div>':''}</div>`;
+    let i=1;
+    s.forEach(d=>{
+      const p=d.data();
+      b.innerHTML+=`<div class="participant-row">
+      <div style="width:40px">${i++}</div>
+      <div style="flex:1">${p.squad}</div>
+      <div style="flex:1">${p.username}</div>
+      ${isAdmin?`<div>🆔${p.gameid}<br>📞${p.phone}<br>
+      <button onclick="deleteParticipant('${tid}','${d.id}')">❌</button></div>`:""}
+      </div>`;
+    });
+    db.collection("tournaments").doc(tid).get().then(doc=>{
+      if(doc.exists){
+        document.getElementById("slots-"+tid).innerHTML = `🎐 SLOT LEFT<br>${doc.data().slotsLeft}/${doc.data().totalSlots}`;
+      }
+    });
+  });
+}
+
+function deleteParticipant(tid,pid){
+  if(confirm("Delete participant?")){
+    const tRef=db.collection("tournaments").doc(tid);
+    db.runTransaction(async tx=>{
+      const tDoc=await tx.get(tRef);
+      if(!tDoc.exists) return;
+      tx.delete(tRef.collection("participants").doc(pid));
+      tx.update(tRef,{slotsLeft:(tDoc.data().slotsLeft||0)+1});
+    });
+  }
+}
+
+function openRegister(tid){activeTournament=tid;regBox.classList.remove("hidden")}
+regSubmit.onclick=()=>{
+  const t=db.collection("tournaments").doc(activeTournament);
+  db.runTransaction(async tx=>{
+    const s=await tx.get(t);
+    if(s.data().slotsLeft<=0)throw"Slots full";
+    tx.set(t.collection("participants").doc(),{
+      squad:rSquad.value,username:rUser.value,gameid:rGame.value,phone:rPhone.value
+    });
+    tx.update(t,{slotsLeft:s.data().slotsLeft-1});
+  }).then(()=>regBox.classList.add("hidden")).catch(e=>alert(e));
+};
+</script>
+
+</body>
+</html>
